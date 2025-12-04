@@ -1,0 +1,369 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Rail Complaint - Passenger Portal</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: Arial, sans-serif; background: #f5f5f5; height: 100vh; display: flex; flex-direction: column; }
+        .header { background: #007bff; color: white; padding: 15px; text-align: center; }
+        .chat-container { flex: 1; background: white; display: flex; flex-direction: column; }
+        .messages { flex: 1; padding: 20px; overflow-y: auto; background: #fafafa; }
+        .message { margin-bottom: 15px; display: flex; }
+        .message.user { justify-content: flex-end; }
+        .message.bot { justify-content: flex-start; }
+        .message-bubble { max-width: 70%; padding: 12px 16px; border-radius: 18px; word-wrap: break-word; }
+        .user .message-bubble { background: #007bff; color: white; }
+        .bot .message-bubble { background: #e9ecef; color: #333; }
+        .input-area { padding: 20px; background: white; border-top: 1px solid #ddd; }
+        .chat-input { display: flex; gap: 10px; align-items: flex-end; }
+        .input-group { flex: 1; }
+        textarea { width: 100%; padding: 12px; border: 1px solid #ddd; border-radius: 20px; resize: none; font-family: Arial, sans-serif; }
+        .send-btn { background: #007bff; color: white; border: none; border-radius: 50%; width: 50px; height: 50px; cursor: pointer; font-size: 18px; }
+        .send-btn:hover { background: #0056b3; }
+        .quick-actions { display: flex; gap: 10px; margin-bottom: 15px; flex-wrap: wrap; }
+        .quick-btn { background: #f8f9fa; border: 1px solid #ddd; padding: 8px 12px; border-radius: 15px; cursor: pointer; font-size: 12px; }
+        .quick-btn:hover { background: #e9ecef; }
+        .file-input { display: none; }
+        .attach-btn { background: #6c757d; color: white; border: none; border-radius: 50%; width: 40px; height: 40px; cursor: pointer; margin-right: 5px; }
+        .footer { background: white; padding: 10px; text-align: center; border-top: 1px solid #ddd; }
+        .footer a { color: #007bff; text-decoration: none; margin: 0 10px; }
+        .typing { font-style: italic; color: #666; }
+        .complaints-modal { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.5); z-index: 1000; }
+        .modal-content { background: white; margin: 5% auto; padding: 20px; width: 90%; max-width: 800px; border-radius: 8px; max-height: 80%; overflow-y: auto; }
+        .close-btn { float: right; font-size: 24px; cursor: pointer; }
+        .complaints-table { width: 100%; border-collapse: collapse; margin-top: 20px; }
+        .complaints-table th, .complaints-table td { padding: 12px; text-align: left; border-bottom: 1px solid #ddd; }
+        .complaints-table th { background: #f8f9fa; }
+        .status-pending { color: #ffc107; }
+        .status-resolved { color: #28a745; }
+        .status-in-progress { color: #17a2b8; }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h1>🚂 Rail Complaint Assistant</h1>
+        <p>I'm here to help you with your train service complaints</p>
+    </div>
+    
+    <div class="chat-container">
+        <div class="messages" id="messages">
+            <div class="message bot">
+                <div class="message-bubble">
+                    Hello! 👋 I'm your Rail Complaint Assistant. I can help you file complaints about train services.<br><br>
+                    You can tell me about issues like:<br>
+                    • Cleanliness problems<br>
+                    • Food & water issues<br>  
+                    • Staff behavior<br>
+                    • Technical problems<br>
+                    • Safety concerns<br><br>
+                    Just describe your issue and I'll help you file it properly!
+                </div>
+            </div>
+        </div>
+        
+        <div class="input-area">
+            <div class="quick-actions">
+                <div class="quick-btn" onclick="quickMessage('Toilet is dirty')">🚽 Toilet Issue</div>
+                <div class="quick-btn" onclick="quickMessage('AC not working')">❄️ AC Problem</div>
+                <div class="quick-btn" onclick="quickMessage('Food quality bad')">🍽️ Food Issue</div>
+                <div class="quick-btn" onclick="quickMessage('Staff rude behavior')">👥 Staff Issue</div>
+                <div class="quick-btn" onclick="showMyComplaints()">📋 My Complaints</div>
+                <div class="quick-btn" onclick="document.getElementById('complaints-modal').style.display='block'">📊 Full History</div>
+            </div>
+            
+            <div class="chat-input">
+                <button class="attach-btn" onclick="document.getElementById('file-input').click()" title="Attach Image">📎</button>
+                <input type="file" id="file-input" class="file-input" accept="image/*">
+                <div class="input-group">
+                    <textarea id="message-input" placeholder="Describe your complaint..." rows="2" onkeypress="handleKeyPress(event)"></textarea>
+                </div>
+                <button class="send-btn" onclick="sendMessage()" title="Send">➤</button>
+            </div>
+        </div>
+    </div>
+    
+    <div class="footer">
+        <a href="/admin">Admin Dashboard</a> |
+        <a href="/" onclick="logout()">Logout</a>
+    </div>
+
+    <!-- Complaints Modal -->
+    <div id="complaints-modal" class="complaints-modal">
+        <div class="modal-content">
+            <span class="close-btn" onclick="closeModal()">&times;</span>
+            <h2>My Complaints</h2>
+            <table class="complaints-table" id="user-complaints">
+                <thead>
+                    <tr>
+                        <th>ID</th>
+                        <th>Description</th>
+                        <th>Category</th>
+                        <th>Priority</th>
+                        <th>Status</th>
+                        <th>Created</th>
+                    </tr>
+                </thead>
+                <tbody></tbody>
+            </table>
+        </div>
+    </div>
+
+    <script>
+        let currentStep = 'initial';
+        let complaintData = {};
+        let selectedFile = null;
+
+        function logout() {
+            sessionStorage.removeItem('auth');
+            window.location.href = '/';
+        }
+        
+        function getAuthHeaders() {
+            const auth = sessionStorage.getItem('auth');
+            return auth ? { 'Authorization': 'Basic ' + auth } : {};
+        }
+
+        function addMessage(text, isUser = false) {
+            const messagesDiv = document.getElementById('messages');
+            const messageDiv = document.createElement('div');
+            messageDiv.className = `message ${isUser ? 'user' : 'bot'}`;
+            
+            const bubbleDiv = document.createElement('div');
+            bubbleDiv.className = 'message-bubble';
+            bubbleDiv.innerHTML = text;
+            
+            messageDiv.appendChild(bubbleDiv);
+            messagesDiv.appendChild(messageDiv);
+            messagesDiv.scrollTop = messagesDiv.scrollHeight;
+        }
+
+        function quickMessage(text) {
+            document.getElementById('message-input').value = text;
+            sendMessage();
+        }
+
+        function handleKeyPress(event) {
+            if (event.key === 'Enter' && !event.shiftKey) {
+                event.preventDefault();
+                sendMessage();
+            }
+        }
+
+        async function sendMessage() {
+            const input = document.getElementById('message-input');
+            const message = input.value.trim();
+            
+            if (!message) return;
+            
+            addMessage(message, true);
+            input.value = '';
+            
+            // Show typing indicator
+            addMessage('<span class="typing">Assistant is typing...</span>');
+            
+            setTimeout(async () => {
+                // Remove typing indicator
+                const messages = document.getElementById('messages');
+                messages.removeChild(messages.lastChild);
+                
+                await processMessage(message);
+            }, 1000);
+        }
+
+        function isComplaint(message) {
+            const greetings = ['hi', 'hello', 'hey', 'good morning', 'good afternoon', 'good evening'];
+            const complaintKeywords = ['dirty', 'broken', 'not working', 'problem', 'issue', 'complaint', 'bad', 'poor', 'rude', 'toilet', 'ac', 'food', 'staff', 'train', 'coach'];
+            
+            const lowerMsg = message.toLowerCase();
+            
+            // Check if it's just a greeting
+            if (greetings.some(greeting => lowerMsg === greeting || lowerMsg === greeting + '!')) {
+                return false;
+            }
+            
+            // Check if it contains complaint-related keywords or is longer than 10 characters
+            return complaintKeywords.some(keyword => lowerMsg.includes(keyword)) || message.length > 10;
+        }
+
+        async function processMessage(message) {
+            const lowerMsg = message.toLowerCase();
+            
+            if (currentStep === 'initial') {
+                // Handle greetings
+                if (['hi', 'hello', 'hey'].some(greeting => lowerMsg.includes(greeting))) {
+                    addMessage("Hello! 😊 I'm here to help you file complaints about train services. What issue would you like to report?");
+                    currentStep = 'awaiting_complaint';
+                    return;
+                }
+                
+                // Check for complaint history requests
+                if (lowerMsg.includes('history') || lowerMsg.includes('my complaints') || lowerMsg.includes('status') || lowerMsg.includes('previous')) {
+                    showMyComplaints();
+                    return;
+                }
+                
+                // Check if it's a complaint
+                if (isComplaint(message)) {
+                    complaintData.description = message;
+                    addMessage("Got it! What's the train number? (You can say 'skip' if you don't know)");
+                    currentStep = 'awaiting_train';
+                } else {
+                    addMessage("I'm here to help you file complaints about train services. Could you please describe the issue you're facing?");
+                    currentStep = 'awaiting_complaint';
+                }
+                
+            } else if (currentStep === 'awaiting_complaint') {
+                // Check for complaint history requests
+                if (lowerMsg.includes('history') || lowerMsg.includes('my complaints') || lowerMsg.includes('status') || lowerMsg.includes('previous')) {
+                    showMyComplaints();
+                    return;
+                }
+                
+                if (isComplaint(message)) {
+                    complaintData.description = message;
+                    addMessage("Got it! What's the train number? (You can say 'skip' if you don't know)");
+                    currentStep = 'awaiting_train';
+                } else {
+                    addMessage("Please describe the specific problem or issue you're facing with the train service.");
+                }
+                
+            } else if (currentStep === 'awaiting_train') {
+                if (message.toLowerCase() !== 'skip') {
+                    complaintData.train_number = message;
+                }
+                addMessage("What's the coach number? (You can say 'skip' if you don't know)");
+                currentStep = 'awaiting_coach';
+                
+            } else if (currentStep === 'awaiting_coach') {
+                if (message.toLowerCase() !== 'skip') {
+                    complaintData.coach_number = message;
+                }
+                await submitComplaint();
+                currentStep = 'initial';
+            }
+        }
+
+        async function submitComplaint() {
+            try {
+                const formData = new FormData();
+                formData.append('description', complaintData.description);
+                if (complaintData.train_number) formData.append('train_number', complaintData.train_number);
+                if (complaintData.coach_number) formData.append('coach_number', complaintData.coach_number);
+                if (selectedFile) formData.append('image', selectedFile);
+                
+                const response = await fetch('/api/complaints', {
+                    method: 'POST',
+                    headers: getAuthHeaders(),
+                    body: formData
+                });
+                
+                const result = await response.json();
+                
+                const responseText = `
+                    ✅ <strong>Complaint Filed Successfully!</strong><br><br>
+                    <strong>Complaint ID:</strong> ${result.complaint_id}<br>
+                    <strong>Category:</strong> ${result.category}<br>
+                    <strong>Priority:</strong> ${result.priority}<br>
+                    <strong>Train:</strong> ${result.train_number || 'Not specified'}<br>
+                    <strong>Coach:</strong> ${result.coach_number || 'Not specified'}<br><br>
+                    <strong>Why this classification?</strong><br>
+                    ${result.explanation}<br><br>
+                    Your complaint has been registered and will be reviewed by our team.<br><br>
+                    Is there anything else I can help you with? You can:<br>
+                    • File another complaint<br>
+                    • Check your complaint status<br>
+                    • Ask me any questions
+                `;
+                
+                addMessage(responseText);
+                
+                // Reset for next complaint
+                complaintData = {};
+                selectedFile = null;
+                
+            } catch (error) {
+                addMessage('❌ Sorry, there was an error filing your complaint. Please try again.');
+            }
+        }
+
+        // File upload handling
+        document.getElementById('file-input').addEventListener('change', (e) => {
+            selectedFile = e.target.files[0];
+            if (selectedFile) {
+                addMessage(`📎 Image attached: ${selectedFile.name}`, true);
+                addMessage('Great! I have your image. Now please describe your complaint.');
+            }
+        });
+
+        async function showMyComplaints() {
+            try {
+                const response = await fetch('/api/complaints', {
+                    headers: getAuthHeaders()
+                });
+                const complaints = await response.json();
+                
+                if (complaints.length === 0) {
+                    addMessage("📝 You haven't filed any complaints yet. Would you like to file one now?");
+                    return;
+                }
+                
+                // Show in chat first
+                let chatResponse = `📝 <strong>Your Complaint History (${complaints.length} total):</strong><br><br>`;
+                
+                complaints.slice(0, 5).forEach((complaint, index) => {
+                    const statusEmoji = complaint.status === 'Resolved' ? '✅' : 
+                                      complaint.status === 'In Progress' ? '🔄' : '⏳';
+                    
+                    chatResponse += `
+                        <strong>${index + 1}. Complaint #${complaint.id}</strong> ${statusEmoji}<br>
+                        <em>${complaint.description.substring(0, 60)}...</em><br>
+                        Category: ${complaint.category} | Priority: ${complaint.priority}<br>
+                        Status: ${complaint.status} | Date: ${new Date(complaint.created_at).toLocaleDateString()}<br><br>
+                    `;
+                });
+                
+                if (complaints.length > 5) {
+                    chatResponse += `<em>... and ${complaints.length - 5} more complaints</em><br><br>`;
+                }
+                
+                chatResponse += "Click the '📋 My Complaints' button above for the full detailed view.";
+                
+                addMessage(chatResponse);
+                
+                // Also populate the modal table
+                const tbody = document.querySelector('#user-complaints tbody');
+                tbody.innerHTML = '';
+                
+                complaints.forEach(complaint => {
+                    const row = tbody.insertRow();
+                    row.innerHTML = `
+                        <td>${complaint.id}</td>
+                        <td>${complaint.description.substring(0, 40)}...</td>
+                        <td>${complaint.category}</td>
+                        <td>${complaint.priority}</td>
+                        <td class="status-${complaint.status.toLowerCase().replace(' ', '-')}">${complaint.status}</td>
+                        <td>${new Date(complaint.created_at).toLocaleDateString()}</td>
+                    `;
+                });
+                
+            } catch (error) {
+                addMessage('❌ Error loading your complaints. Please try again.');
+            }
+        }
+
+        function closeModal() {
+            document.getElementById('complaints-modal').style.display = 'none';
+        }
+
+        // Close modal when clicking outside
+        window.onclick = function(event) {
+            const modal = document.getElementById('complaints-modal');
+            if (event.target === modal) {
+                modal.style.display = 'none';
+            }
+        }
+    </script>
+</body>
+</html>

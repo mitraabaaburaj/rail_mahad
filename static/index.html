@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Rail Complaint System</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: Arial, sans-serif; background: #f5f5f5; }
+        .container { max-width: 1200px; margin: 0 auto; padding: 20px; }
+        .tabs { display: flex; background: white; border-radius: 8px; margin-bottom: 20px; }
+        .tab { flex: 1; padding: 15px; text-align: center; cursor: pointer; border-bottom: 3px solid transparent; }
+        .tab.active { border-bottom-color: #007bff; background: #f8f9fa; }
+        .content { background: white; padding: 30px; border-radius: 8px; box-shadow: 0 2px 10px rgba(0,0,0,0.1); }
+        .hidden { display: none; }
+        .form-group { margin-bottom: 20px; }
+        label { display: block; margin-bottom: 5px; font-weight: bold; }
+        input, textarea, select { width: 100%; padding: 10px; border: 1px solid #ddd; border-radius: 4px; }
+        textarea { height: 100px; resize: vertical; }
+        button { background: #007bff; color: white; padding: 12px 24px; border: none; border-radius: 4px; cursor: pointer; }
+        button:hover { background: #0056b3; }
+        .chat-container { height: 300px; border: 1px solid #ddd; padding: 15px; overflow-y: auto; margin-bottom: 20px; background: #fafafa; }
+        .message { margin-bottom: 15px; padding: 10px; border-radius: 8px; }
+        .user-message { background: #007bff; color: white; margin-left: 20%; }
+        .bot-message { background: #e9ecef; margin-right: 20%; }
+        .complaints-table { width: 100%; border-collapse: collapse; margin-top: 20px; }
+        .complaints-table th, .complaints-table td { padding: 12px; text-align: left; border-bottom: 1px solid #ddd; }
+        .complaints-table th { background: #f8f9fa; }
+        .status-pending { color: #ffc107; }
+        .status-resolved { color: #28a745; }
+        .status-in-progress { color: #17a2b8; }
+        .admin-controls { display: flex; gap: 10px; margin-bottom: 20px; align-items: center; }
+        .admin-controls input { width: auto; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🚂 Rail Complaint System</h1>
+        
+        <div class="tabs">
+            <div class="tab active" onclick="showTab('passenger')">Passenger Portal</div>
+            <div class="tab" onclick="showTab('admin')">Admin Dashboard</div>
+        </div>
+
+        <!-- Passenger Portal -->
+        <div id="passenger-content" class="content">
+            <h2>File a Complaint</h2>
+            
+            <div class="chat-container" id="chat-container">
+                <div class="message bot-message">
+                    Hello! I'm here to help you file a complaint about train services. Please describe your issue.
+                </div>
+            </div>
+            
+            <form id="complaint-form" enctype="multipart/form-data">
+                <div class="form-group">
+                    <label>Describe your complaint:</label>
+                    <textarea id="description" name="description" placeholder="e.g., Train 12675 Coach S2 toilet is dirty" required></textarea>
+                </div>
+                
+                <div style="display: flex; gap: 20px;">
+                    <div class="form-group" style="flex: 1;">
+                        <label>Train Number (optional):</label>
+                        <input type="text" id="train_number" name="train_number" placeholder="e.g., 12675">
+                    </div>
+                    <div class="form-group" style="flex: 1;">
+                        <label>Coach Number (optional):</label>
+                        <input type="text" id="coach_number" name="coach_number" placeholder="e.g., S2">
+                    </div>
+                </div>
+                
+                <div class="form-group">
+                    <label>Upload Image (optional):</label>
+                    <input type="file" id="image" name="image" accept="image/*">
+                </div>
+                
+                <button type="submit">Submit Complaint</button>
+            </form>
+
+            <h3 style="margin-top: 40px;">My Complaints</h3>
+            <table class="complaints-table" id="user-complaints">
+                <thead>
+                    <tr>
+                        <th>ID</th>
+                        <th>Description</th>
+                        <th>Category</th>
+                        <th>Priority</th>
+                        <th>Train</th>
+                        <th>Coach</th>
+                        <th>Status</th>
+                        <th>Created</th>
+                    </tr>
+                </thead>
+                <tbody></tbody>
+            </table>
+        </div>
+
+        <!-- Admin Dashboard -->
+        <div id="admin-content" class="content hidden">
+            <h2>Admin Dashboard</h2>
+            
+            <div class="admin-controls">
+                <input type="number" id="complaint-id-input" placeholder="Complaint ID">
+                <select id="status-select">
+                    <option value="Pending">Pending</option>
+                    <option value="In Progress">In Progress</option>
+                    <option value="Resolved">Resolved</option>
+                </select>
+                <button onclick="updateStatus()">Update Status</button>
+                <button onclick="loadComplaints()">Refresh</button>
+            </div>
+            
+            <table class="complaints-table" id="admin-complaints">
+                <thead>
+                    <tr>
+                        <th>ID</th>
+                        <th>Description</th>
+                        <th>Category</th>
+                        <th>Priority</th>
+                        <th>Train</th>
+                        <th>Coach</th>
+                        <th>Status</th>
+                        <th>Explanation</th>
+                        <th>Created</th>
+                    </tr>
+                </thead>
+                <tbody></tbody>
+            </table>
+        </div>
+    </div>
+
+    <script>
+        function showTab(tab) {
+            document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+            document.querySelectorAll('.content').forEach(c => c.classList.add('hidden'));
+            
+            event.target.classList.add('active');
+            document.getElementById(tab + '-content').classList.remove('hidden');
+            
+            if (tab === 'admin') loadComplaints();
+            if (tab === 'passenger') loadUserComplaints();
+        }
+
+        function addMessage(message, isUser = false) {
+            const chatContainer = document.getElementById('chat-container');
+            const messageDiv = document.createElement('div');
+            messageDiv.className = `message ${isUser ? 'user-message' : 'bot-message'}`;
+            messageDiv.innerHTML = message;
+            chatContainer.appendChild(messageDiv);
+            chatContainer.scrollTop = chatContainer.scrollHeight;
+        }
+
+        document.getElementById('complaint-form').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            
+            const formData = new FormData(e.target);
+            const description = formData.get('description');
+            
+            addMessage(description, true);
+            
+            try {
+                const response = await fetch('/api/complaints', {
+                    method: 'POST',
+                    body: formData
+                });
+                
+                const result = await response.json();
+                
+                const botResponse = `
+                    <strong>Complaint Submitted Successfully!</strong><br>
+                    <strong>ID:</strong> ${result.complaint_id}<br>
+                    <strong>Category:</strong> ${result.category}<br>
+                    <strong>Priority:</strong> ${result.priority}<br>
+                    <strong>Train:</strong> ${result.train_number || 'Not specified'}<br>
+                    <strong>Coach:</strong> ${result.coach_number || 'Not specified'}<br>
+                    <strong>Explanation:</strong> ${result.explanation}
+                `;
+                
+                addMessage(botResponse);
+                e.target.reset();
+                loadUserComplaints();
+                
+            } catch (error) {
+                addMessage('Sorry, there was an error submitting your complaint. Please try again.');
+            }
+        });
+
+        async function loadComplaints() {
+            try {
+                const response = await fetch('/api/complaints');
+                const complaints = await response.json();
+                
+                const tbody = document.querySelector('#admin-complaints tbody');
+                tbody.innerHTML = '';
+                
+                complaints.forEach(complaint => {
+                    const row = tbody.insertRow();
+                    row.innerHTML = `
+                        <td>${complaint.id}</td>
+                        <td>${complaint.description.substring(0, 50)}...</td>
+                        <td>${complaint.category}</td>
+                        <td>${complaint.priority}</td>
+                        <td>${complaint.train_number || '-'}</td>
+                        <td>${complaint.coach_number || '-'}</td>
+                        <td class="status-${complaint.status.toLowerCase().replace(' ', '-')}">${complaint.status}</td>
+                        <td>${complaint.explanation.substring(0, 100)}...</td>
+                        <td>${new Date(complaint.created_at).toLocaleDateString()}</td>
+                    `;
+                });
+            } catch (error) {
+                console.error('Error loading complaints:', error);
+            }
+        }
+
+        async function loadUserComplaints() {
+            try {
+                const response = await fetch('/api/complaints');
+                const complaints = await response.json();
+                
+                const tbody = document.querySelector('#user-complaints tbody');
+                tbody.innerHTML = '';
+                
+                complaints.slice(0, 10).forEach(complaint => {
+                    const row = tbody.insertRow();
+                    row.innerHTML = `
+                        <td>${complaint.id}</td>
+                        <td>${complaint.description.substring(0, 40)}...</td>
+                        <td>${complaint.category}</td>
+                        <td>${complaint.priority}</td>
+                        <td>${complaint.train_number || '-'}</td>
+                        <td>${complaint.coach_number || '-'}</td>
+                        <td class="status-${complaint.status.toLowerCase().replace(' ', '-')}">${complaint.status}</td>
+                        <td>${new Date(complaint.created_at).toLocaleDateString()}</td>
+                    `;
+                });
+            } catch (error) {
+                console.error('Error loading user complaints:', error);
+            }
+        }
+
+        async function updateStatus() {
+            const complaintId = document.getElementById('complaint-id-input').value;
+            const status = document.getElementById('status-select').value;
+            
+            if (!complaintId) {
+                alert('Please enter a complaint ID');
+                return;
+            }
+            
+            try {
+                const formData = new FormData();
+                formData.append('status', status);
+                
+                const response = await fetch(`/api/complaints/${complaintId}`, {
+                    method: 'PUT',
+                    body: formData
+                });
+                
+                if (response.ok) {
+                    alert('Status updated successfully');
+                    document.getElementById('complaint-id-input').value = '';
+                    loadComplaints();
+                } else {
+                    alert('Error updating status');
+                }
+            } catch (error) {
+                alert('Error updating status');
+            }
+        }
+
+        // Load initial data
+        loadUserComplaints();
+    </script>
+</body>
+</html>

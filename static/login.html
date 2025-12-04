@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Rail Complaint System - Login</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: Arial, sans-serif; background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); height: 100vh; display: flex; align-items: center; justify-content: center; }
+        .login-container { background: white; padding: 40px; border-radius: 10px; box-shadow: 0 10px 30px rgba(0,0,0,0.2); width: 400px; }
+        .login-header { text-align: center; margin-bottom: 30px; }
+        .login-header h1 { color: #333; margin-bottom: 10px; }
+        .login-tabs { display: flex; margin-bottom: 30px; }
+        .tab { flex: 1; padding: 15px; text-align: center; cursor: pointer; border-bottom: 3px solid transparent; background: #f8f9fa; }
+        .tab.active { border-bottom-color: #007bff; background: white; }
+        .form-group { margin-bottom: 20px; }
+        label { display: block; margin-bottom: 5px; font-weight: bold; color: #555; }
+        input { width: 100%; padding: 12px; border: 1px solid #ddd; border-radius: 5px; font-size: 16px; }
+        button { width: 100%; background: #007bff; color: white; padding: 12px; border: none; border-radius: 5px; font-size: 16px; cursor: pointer; }
+        button:hover { background: #0056b3; }
+        .credentials { background: #f8f9fa; padding: 15px; border-radius: 5px; margin-top: 20px; font-size: 14px; }
+        .credentials strong { color: #007bff; }
+    </style>
+</head>
+<body>
+    <div class="login-container">
+        <div class="login-header">
+            <h1>🚂 Rail Complaint System</h1>
+            <p>Please login to continue</p>
+        </div>
+        
+        <div class="login-tabs">
+            <div class="tab active" onclick="showTab('user')">Passenger</div>
+            <div class="tab" onclick="showTab('admin')">Admin</div>
+        </div>
+        
+        <form id="login-form">
+            <div class="form-group">
+                <label>Username:</label>
+                <input type="text" id="username" required>
+            </div>
+            
+            <div class="form-group">
+                <label>Password:</label>
+                <input type="password" id="password" required>
+            </div>
+            
+            <button type="submit" id="login-btn">Login as Passenger</button>
+        </form>
+        
+        <div class="credentials">
+            <div id="user-creds">
+                <strong>Passenger Login:</strong><br>
+                Username: user<br>
+                Password: user123
+            </div>
+            <div id="admin-creds" style="display: none;">
+                <strong>Admin Login:</strong><br>
+                Username: admin<br>
+                Password: admin123
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let currentTab = 'user';
+        
+        function showTab(tab) {
+            currentTab = tab;
+            document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+            event.target.classList.add('active');
+            
+            const loginBtn = document.getElementById('login-btn');
+            const userCreds = document.getElementById('user-creds');
+            const adminCreds = document.getElementById('admin-creds');
+            
+            if (tab === 'user') {
+                loginBtn.textContent = 'Login as Passenger';
+                userCreds.style.display = 'block';
+                adminCreds.style.display = 'none';
+            } else {
+                loginBtn.textContent = 'Login as Admin';
+                userCreds.style.display = 'none';
+                adminCreds.style.display = 'block';
+            }
+        }
+        
+        document.getElementById('login-form').addEventListener('submit', (e) => {
+            e.preventDefault();
+            
+            const username = document.getElementById('username').value;
+            const password = document.getElementById('password').value;
+            
+            // Create basic auth header
+            const credentials = btoa(username + ':' + password);
+            
+            // Determine redirect URL
+            const redirectUrl = currentTab === 'user' ? '/passenger' : '/admin';
+            
+            // Test authentication by making a request
+            fetch(redirectUrl, {
+                headers: {
+                    'Authorization': 'Basic ' + credentials
+                }
+            })
+            .then(response => {
+                if (response.ok) {
+                    // Store credentials and redirect
+                    sessionStorage.setItem('auth', credentials);
+                    window.location.href = redirectUrl;
+                } else {
+                    alert('Invalid username or password');
+                }
+            })
+            .catch(() => {
+                alert('Login failed. Please try again.');
+            });
+        });
+    </script>
+</body>
+</html>
